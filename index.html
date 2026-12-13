@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#faf8ef">
+<title>2048 — Number Merge</title>
+<style>
+:root{--bg:#faf8ef;--ink:#776e65;--board:#bbada0;--cell:#cdc1b4;--empty:#eee4da;--accent:#edc22e}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:Arial,Helvetica,sans-serif;display:flex;justify-content:center;padding:24px 14px 36px}
+main{width:min(100%,520px)}header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+h1{font-size:clamp(48px,12vw,76px);line-height:.95;margin:0;font-weight:900;letter-spacing:-4px;color:#776e65}
+.subtitle{margin:8px 0 0;font-size:14px;font-weight:bold}
+.scores{display:flex;gap:8px}.scorebox{background:#bbada0;color:white;border-radius:6px;min-width:76px;padding:8px 12px;text-align:center;font-weight:bold}.scorebox small{display:block;font-size:11px;text-transform:uppercase;opacity:.85}.scorebox span{font-size:23px}
+.toolbar{display:flex;gap:8px;margin:20px 0 14px;align-items:center;flex-wrap:wrap}.toolbar button{border:0;border-radius:5px;background:#8f7a66;color:white;padding:11px 14px;font-weight:bold;font-size:14px;cursor:pointer}.toolbar button:hover{filter:brightness(1.08)}.toolbar .hint{margin-left:auto;font-size:12px;line-height:1.35;text-align:right}
+.board{background:var(--board);border-radius:8px;padding:10px;display:grid;grid-template-columns:repeat(4,1fr);gap:10px;touch-action:none;user-select:none;position:relative}
+.cell{aspect-ratio:1;background:rgba(238,228,218,.35);border-radius:5px;display:flex;align-items:center;justify-content:center;font-size:clamp(24px,8vw,48px);font-weight:900;letter-spacing:-2px;transition:background .12s}
+.cell[data-v="2"]{background:#eee4da;color:#776e65}.cell[data-v="4"]{background:#ede0c8;color:#776e65}.cell[data-v="8"]{background:#f2b179;color:#fff}.cell[data-v="16"]{background:#f59563;color:#fff}.cell[data-v="32"]{background:#f67c5f;color:#fff}.cell[data-v="64"]{background:#f65e3b;color:#fff}.cell[data-v="128"]{background:#edcf72;color:#fff;font-size:clamp(20px,6.5vw,38px)}.cell[data-v="256"]{background:#edcc61;color:#fff;font-size:clamp(20px,6.5vw,38px)}.cell[data-v="512"]{background:#edc850;color:#fff;font-size:clamp(20px,6.5vw,38px)}.cell[data-v="1024"]{background:#edc53f;color:#fff;font-size:clamp(17px,5.5vw,32px)}.cell[data-v="2048"]{background:#edc22e;color:#fff;font-size:clamp(17px,5.5vw,32px);box-shadow:0 0 20px #edc22e}
+.cell[data-v]:not([data-v="0"]){animation:pop .12s ease}@keyframes pop{from{transform:scale(.94)}to{transform:scale(1)}}
+.message{margin:18px 0 0;font-size:14px;line-height:1.5}.message b{color:#5f574f}
+.overlay{position:absolute;inset:0;background:rgba(238,228,218,.78);border-radius:8px;display:none;align-items:center;justify-content:center;flex-direction:column;text-align:center;padding:20px}.overlay.show{display:flex}.overlay h2{font-size:42px;margin:0 0 8px}.overlay p{font-weight:bold;margin:0 0 16px}.overlay button{border:0;border-radius:5px;background:#8f7a66;color:white;padding:12px 18px;font-weight:bold;font-size:15px}
+footer{font-size:12px;opacity:.75;margin-top:18px;text-align:center}
+@media(max-width:390px){.board{gap:7px;padding:8px}.toolbar{margin-top:16px}.toolbar button{padding:10px 11px}.toolbar .hint{width:100%;text-align:left;margin-left:0}}
+</style>
+</head>
+<body>
+<main>
+<header>
+ <div><h1>2048</h1><p class="subtitle">Соединяй числа. Дойди до 2048!</p></div>
+ <div class="scores"><div class="scorebox"><small>Счёт</small><span id="score">0</span></div><div class="scorebox"><small>Рекорд</small><span id="best">0</span></div></div>
+</header>
+<div class="toolbar">
+ <button id="new">Новая игра</button><button id="undo">↶ Отменить</button>
+ <div class="hint">Управление: стрелки или WASD<br>На телефоне — свайп по полю</div>
+</div>
+<div class="board" id="board" aria-label="Игровое поле 2048">
+ <div class="overlay" id="overlay"><h2 id="overTitle">Игра окончена</h2><p id="overText">Попробуй ещё раз!</p><button id="again">Играть снова</button></div>
+</div>
+<p class="message"><b>Как играть:</b> двигай плитки в одном направлении. Одинаковые числа объединяются в одно, а сумма прибавляется к счёту. Побей свой рекорд!</p>
+<footer>2048 · Number Merge</footer>
+</main>
+<script>
+(() => {
+ const boardEl=document.getElementById('board'), scoreEl=document.getElementById('score'), bestEl=document.getElementById('best');
+ const overlay=document.getElementById('overlay'), overTitle=document.getElementById('overTitle'), overText=document.getElementById('overText');
+ const BEST_KEY='neon2048_best';
+ let grid,score,best=Number(localStorage.getItem(BEST_KEY)||0),won=false,over=false,previous=null;
+ bestEl.textContent=best;
+ const empty=()=>Array.from({length:4},()=>Array(4).fill(0));
+ function addTile(){const cells=[];for(let r=0;r<4;r++)for(let c=0;c<4;c++)if(!grid[r][c])cells.push([r,c]);if(!cells.length)return;const [r,c]=cells[Math.floor(Math.random()*cells.length)];grid[r][c]=Math.random()<.9?2:4;}
+ function snapshot(){previous={grid:grid.map(r=>r.slice()),score,won,over};}
+ function render(){
+  [...boardEl.querySelectorAll('.cell')].forEach(e=>e.remove());
+  for(let r=0;r<4;r++)for(let c=0;c<4;c++){const v=grid[r][c],el=document.createElement('div');el.className='cell';el.dataset.v=String(v);el.textContent=v||'';boardEl.insertBefore(el,overlay);}
+  scoreEl.textContent=score;bestEl.textContent=best;
+  overlay.classList.toggle('show',over);
+ }
+ function start(){grid=empty();score=0;won=false;over=false;previous=null;addTile();addTile();render();}
+ function move(dir){
+  if(over)return;
+  const before=grid.map(r=>r.slice());let gained=0;
+  for(let i=0;i<4;i++){
+   let line=[];
+   for(let j=0;j<4;j++){let r,c;if(dir==='left'){r=i;c=j}else if(dir==='right'){r=i;c=3-j}else if(dir==='up'){r=j;c=i}else{r=3-j;c=i}line.push(grid[r][c]);}
+   let vals=line.filter(Boolean),out=[];
+   for(let k=0;k<vals.length;k++){if(vals[k]===vals[k+1]){let n=vals[k]*2;out.push(n);gained+=n;k++;}else out.push(vals[k]);}
+   while(out.length<4)out.push(0);
+   for(let j=0;j<4;j++){let r,c;if(dir==='left'){r=i;c=j}else if(dir==='right'){r=i;c=3-j}else if(dir==='up'){r=j;c=i}else{r=3-j;c=i}grid[r][c]=out[j];}
+  }
+  if(JSON.stringify(before)===JSON.stringify(grid))return;
+  snapshot();score+=gained;if(score>best){best=score;localStorage.setItem(BEST_KEY,String(best));}
+  addTile();
+  if(!won&&grid.some(row=>row.includes(2048))){won=true;over=true;overTitle.textContent='2048! 🎉';overText.textContent='Ты собрал плитку 2048! Можно продолжить игру.';}
+  else if(!canMove()){over=true;overTitle.textContent='Нет ходов!';overText.textContent='Отличная попытка. Сыграем ещё?';}
+  render();
+ }
+ function canMove(){for(let r=0;r<4;r++)for(let c=0;c<4;c++){if(!grid[r][c])return true;if(c<3&&grid[r][c]===grid[r][c+1])return true;if(r<3&&grid[r][c]===grid[r+1][c])return true;}return false;}
+ function undo(){if(!previous)return;grid=previous.grid.map(r=>r.slice());score=previous.score;won=previous.won;over=previous.over;previous=null;render();}
+ document.addEventListener('keydown',e=>{const map={ArrowLeft:'left',a:'left',A:'left',ArrowRight:'right',d:'right',D:'right',ArrowUp:'up',w:'up',W:'up',ArrowDown:'down',s:'down',S:'down'};if(map[e.key]){e.preventDefault();move(map[e.key]);}});
+ document.getElementById('new').onclick=start;document.getElementById('again').onclick=start;document.getElementById('undo').onclick=undo;
+ let sx=0,sy=0;boardEl.addEventListener('touchstart',e=>{const t=e.changedTouches[0];sx=t.clientX;sy=t.clientY;},{passive:true});
+ boardEl.addEventListener('touchend',e=>{const t=e.changedTouches[0],dx=t.clientX-sx,dy=t.clientY-sy;if(Math.max(Math.abs(dx),Math.abs(dy))<24)return;move(Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up'));},{passive:true});
+ let px=0,py=0;boardEl.addEventListener('pointerdown',e=>{px=e.clientX;py=e.clientY;});
+ boardEl.addEventListener('pointerup',e=>{if(e.pointerType==='touch')return;const dx=e.clientX-px,dy=e.clientY-py;if(Math.max(Math.abs(dx),Math.abs(dy))<24)return;move(Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up'));});
+ start();
+})();
+</script>
+</body>
+</html>
